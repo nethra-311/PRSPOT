@@ -1,0 +1,85 @@
+name: Flutter Android Build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Source-Code
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Verify Flutter version
+        run: flutter --version
+
+      - name: Ensure Android platform files exist
+        run: |
+          if [ ! -d "android" ]; then
+            echo "Generating Android platform scaffolding..."
+            TMP_DIR=$(mktemp -d)
+            flutter create "$TMP_DIR/parkspot" \
+              --project-name parkspot \
+              --org com.example \
+              --platforms=android
+            cp -r "$TMP_DIR/parkspot/android" ./android
+            rm -rf "$TMP_DIR"
+
+            MANIFEST="android/app/src/main/AndroidManifest.xml"
+            if [ -f "$MANIFEST" ]; then
+              # Ensure INTERNET permission for OpenStreetMap tiles
+              if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
+                sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$MANIFEST"
+              fi
+              # Set display name to ParkSpot
+              sed -i 's|android:label="parkspot"|android:label="ParkSpot"|g' "$MANIFEST"
+            fi
+          fi
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze project
+        run: flutter analyze
+
+      - name: Run tests
+        run: flutter test
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Verify APK output
+        run: |
+          APK_PATH="build/app/outputs/flutter-apk/app-release.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "Release APK not found at $APK_PATH"
+            exit 1
+          fi
+          ls -lh "$APK_PATH"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: parkspot-release-apk
+          path: Source-Code/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
