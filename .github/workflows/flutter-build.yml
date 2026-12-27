@@ -57,15 +57,19 @@ jobs:
           fi
 
       - name: Install dependencies
+        working-directory: Source-Code
         run: flutter pub get
 
       - name: Analyze project
+        working-directory: Source-Code
         run: flutter analyze
 
       - name: Run tests
+        working-directory: Source-Code
         run: flutter test
 
       - name: Build release APK
+        working-directory: Source-Code
         run: flutter build apk --release
 
       - name: Verify APK output
